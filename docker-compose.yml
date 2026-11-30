@@ -89,6 +89,10 @@ services:
       - WATCHPACK_POLLING=true
     volumes:
       - ./frontend:/app
+      # node_modules on Docker's own disk instead of the mounted folder: on Windows and
+      # macOS, reading it through the folder mount made every recompile take minutes.
+      # Filled by `docker compose run --rm yarn yarn install` (setup.sh does this).
+      - frontend_node_modules:/app/node_modules
 
   keycloak:
     # Same Dockerfile as the published image, run in development mode.
@@ -131,3 +135,6 @@ services:
     restart: on-failure
 
   # sam2, openpose and rtmpose (currently disabled) are defined in docker-compose-gpu.yml.
+
+volumes:
+  frontend_node_modules:

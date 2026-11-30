@@ -195,6 +195,7 @@ Manual install:
 ```bash
 git pull
 docker compose build
+docker compose run --rm yarn yarn install   # frontend packages now live in a Docker volume
 docker compose up -d
 docker compose exec postgres psql -U dev -d prototype -c "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS phase varchar;"
 ```
