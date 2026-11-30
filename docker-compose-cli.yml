@@ -1,9 +1,12 @@
 
 services:
   cli:
+    # Same Dockerfile and target as the published cli image, which starts cli.py itself:
+    # pass the CLI arguments directly, e.g. `run --rm cli --input-path ... --output-path ...`
     build:
-      context: ./docker/worker
-    command: "python cli.py"
+      context: .
+      dockerfile: docker/worker/Dockerfile
+      target: cli
     env_file:
       - ./app.env
     volumes:
@@ -16,7 +19,8 @@ services:
 
   sam2:
     build:
-      context: ./docker/sam2
+      context: .
+      dockerfile: docker/sam2/Dockerfile
     command: "uvicorn main:app --reload --proxy-headers --host 0.0.0.0 --root-path /api/"
     env_file:
       - ./app.env
@@ -30,15 +34,11 @@ services:
             - driver: nvidia
               device_ids: ["${MASKANYONE_GPU_ID:-0}"]
               capabilities: [ gpu ]
-    # devices: # use in case the new resource reservation with GPU IDs is not working, uses GPU 0 by default
-    #   - /dev/nvidia0:/dev/nvidia0
-    #   - /dev/nvidiactl:/dev/nvidiactl
-    #   - /dev/nvidia-uvm:/dev/nvidia-uvm
-    #   - /dev/nvidia-uvm-tools:/dev/nvidia-uvm-tools
 
   openpose:
     build:
-      context: ./docker/openpose
+      context: .
+      dockerfile: docker/openpose/Dockerfile
     command: "uvicorn main:app --reload --proxy-headers --host 0.0.0.0 --root-path /api/"
     env_file:
       - ./app.env
@@ -53,8 +53,3 @@ services:
             - driver: nvidia
               device_ids: ["${MASKANYONE_GPU_ID:-0}"]
               capabilities: [ gpu ]
-    # devices: # use in case the new resource reservation with GPU IDs is not working, uses GPU 0 by default
-    #   - /dev/nvidia0:/dev/nvidia0
-    #   - /dev/nvidiactl:/dev/nvidiactl
-    #   - /dev/nvidia-uvm:/dev/nvidia-uvm
-    #   - /dev/nvidia-uvm-tools:/dev/nvidia-uvm-tools

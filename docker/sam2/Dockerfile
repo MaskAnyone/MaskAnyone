@@ -1,12 +1,22 @@
+# SAM2 image, used for both development and the published release image.
+# Build context: the repository root (see docker-compose-gpu.yml and docker-compose-build.yml).
+#
+# The image is production-ready on its own: code copied in, gunicorn as the server.
+# Development (docker-compose-gpu.yml) mounts ./sam2 over /app and replaces the
+# command with `uvicorn --reload`, so code changes apply without rebuilding.
+
 # === Build Stage (Full dependencies for compilation) ===
 FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-devel AS builder
 
 WORKDIR /workspace
 
 ARG DEBIAN_FRONTEND=noninteractive
-# TORCH_CUDA_ARCH_LIST is injected by setup.sh from `nvidia-smi --query-gpu=compute_cap`.
-# Fallback covers Ampere (8.0/8.6), Hopper (9.0), and Blackwell (12.0) with PTX for forward compat.
-ARG TORCH_CUDA_ARCH_LIST="8.0;8.6;9.0;12.0+PTX"
+# GPU generations to compile the SAM2 CUDA extension for.
+# setup.sh passes only the detected GPU (e.g. "8.6+PTX") for a faster local build.
+# The default covers every supported generation for the published image:
+# Volta 7.0, Turing 7.5 (RTX 20), Ampere 8.0/8.6 (A100, RTX 30), Ada 8.9 (RTX 40),
+# Hopper 9.0 (H100), Blackwell 12.0 (RTX 50), plus PTX for newer GPUs. 12.0 needs CUDA >= 12.8.
+ARG TORCH_CUDA_ARCH_LIST="7.0;7.5;8.0;8.6;8.9;9.0;12.0+PTX"
 ENV TORCH_CUDA_ARCH_LIST=${TORCH_CUDA_ARCH_LIST}
 
 RUN apt-get update && apt-get install -y \
@@ -35,7 +45,8 @@ RUN git clone https://github.com/facebookresearch/sam2.git && \
 
 # SAM2_MODELS: comma-separated list of checkpoints to bake in.
 # Values: tiny (~46 MB), small (~185 MB), base_plus (~325 MB), large (~898 MB)
-# Default matches the original student setup. setup.sh prompts the user at build time.
+# Default for local builds; setup.sh asks the user. docker-compose-build.yml
+# sets all four for the published image.
 ARG SAM2_MODELS=small
 
 RUN set -e; \
@@ -58,12 +69,18 @@ COPY --from=builder /workspace/sam2 /workspace/sam2
 RUN pip install --upgrade --no-cache-dir \
     fastapi \
     uvicorn[standard] \
+    gunicorn \
     python-multipart \
     opencv-python-headless \
     decord
 
-COPY ./sam2_patched_misc.py /workspace/sam2/sam2/utils/misc.py
+COPY ./docker/sam2/sam2_patched_misc.py /workspace/sam2/sam2/utils/misc.py
 
 ENV PYTHONPATH=/workspace/sam2:$PYTHONPATH
 
 WORKDIR /app
+
+# Last, so code changes only rebuild this layer. Hidden by the ./sam2 volume in development.
+COPY ./sam2 /app
+
+CMD ["gunicorn", "-k", "uvicorn_prod_worker.UvicornProdWorker", "main:app", "--bind=0.0.0.0:8000", "--timeout", "3600"]

@@ -6,7 +6,10 @@
 # setup.sh picks the right files automatically.
 services:
   nginx:
-    build: ./docker/nginx
+    # Same image as the published proxy, with the development routing config mounted over it.
+    build: ./docker/proxy
+    volumes:
+      - ./docker/proxy/dev/www.conf:/etc/nginx/conf.d/www.conf:ro
     ports:
       - "443:443"
     restart: "on-failure"
@@ -17,8 +20,10 @@ services:
         condition: service_started
 
   python:
+    # Same Dockerfile as the published image; the live code is mounted over the copied code.
     build:
-      context: ./docker/backend
+      context: .
+      dockerfile: docker/backend/Dockerfile
     command: "uvicorn main:app --reload --proxy-headers --host 0.0.0.0 --root-path /api/"
     environment:
       - TIMEOUT=600
@@ -43,7 +48,9 @@ services:
     env_file:
       - ./app.env
     volumes:
-      - ./docker/postgres/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
+      # The schema comes from the image. For development, replace the empty Keycloak
+      # database with the dump that has a preconfigured realm and test users.
+      - ./docker/postgres/dev/keycloak.sql:/docker-entrypoint-initdb.d/keycloak.sql:ro
       - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U dev -d prototype"]
@@ -78,12 +85,18 @@ services:
       - ./frontend:/app
 
   keycloak:
+    # Same Dockerfile as the published image, run in development mode.
     build:
       context: ./docker/keycloak
     profiles: [auth]
     environment:
       KEYCLOAK_ADMIN: dev
       KEYCLOAK_ADMIN_PASSWORD: dev
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: dev
+      KC_DB_PASSWORD: dev
+      # Empty = not set: accept requests on any host/port (https://localhost/auth/ and :8080).
+      KC_HOSTNAME: ""
     command: "start-dev"
     ports:
       - "8080:8080"
@@ -92,8 +105,11 @@ services:
         condition: service_healthy
 
   worker:
+    # Same Dockerfile and target as the published image; the live code is mounted over it.
     build:
-      context: ./docker/worker
+      context: .
+      dockerfile: docker/worker/Dockerfile
+      target: worker
     command: "python worker.py"
     env_file:
       - ./app.env

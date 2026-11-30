@@ -216,7 +216,7 @@ To change the limit, set `MAX_VIDEO_UPLOAD_BYTES` (in bytes) in `app.env`, for e
 bash setup.sh --skip-build
 ```
 
-A plain `docker compose restart` does not pick up the new value; the backend container must be recreated, which `setup.sh` does. Limits above 2 GB also need `client_max_body_size` raised in `docker/nginx/conf/www.conf`.
+A plain `docker compose restart` does not pick up the new value; the backend container must be recreated, which `setup.sh` does. Limits above 2 GB also need `client_max_body_size` raised in `docker/proxy/dev/www.conf` (development) and `docker/proxy/conf/www.conf` (published image).
 
 </details>
 
@@ -314,7 +314,7 @@ In this section we have collected some further information for developers. As in
 To run the CLI version first put the videos for masking into the folder `data/backend/videos`. Then execute the following commands:
 ```
 docker compose -f docker-compose-cli.yml build
-docker compose -f docker-compose-cli.yml run cli python3 cli.py --input-path /data/videos --output-path /data/results --hiding-strategy blurring --overlay-strategy mp_pose # example
+docker compose -f docker-compose-cli.yml run --rm cli --input-path /data/videos --output-path /data/results --hiding-strategy blurring --overlay-strategy mp_pose # example
 ```
 Possible hiding strategies are: `solid_fill, transparent_fill, blurring, pixelation, contours, none`.
 
@@ -352,12 +352,15 @@ This is to ensure that the DB schema dump is up-to-date for whenever someone set
 ```bash
 docker compose exec postgres pg_dump --schema-only --no-owner --username dev --create prototype > ./docker/postgres/docker-entrypoint-initdb.d/prototype.sql
 ```
-You can also exclude the `--schema-only` parameter to include both the schema and the data in the dump.
+Keep `--schema-only`: the files in `docker/postgres/docker-entrypoint-initdb.d/` are built into the published postgres image, so any data in them would ship to every user.
 
-Similarly, if you changed anything regarding the Keycloak configuration that should be included in the initial setup, please run the following command to update the Keycloak dump.
+The schema is only created on the very first start. When you add a column or table, existing databases (dev and production) don't get it automatically: also add an `ALTER TABLE … ADD COLUMN IF NOT EXISTS …` (or similar, safe to run repeatedly) to the upgrade notes, and to `migrate_db` in the production `setup.sh` (MaskAnyoneProdInfrastructure).
+
+Similarly, if you changed anything regarding the Keycloak configuration that should be included in the initial development setup, please run the following command to update the Keycloak dump.
 ```bash
-docker compose exec postgres pg_dump --username dev --create keycloak > ./docker/postgres/docker-entrypoint-initdb.d/keycloak.sql
+docker compose exec postgres pg_dump --username dev --create keycloak > ./docker/postgres/dev/keycloak.sql
 ```
+This dump contains the development realm, test users and their passwords, so it lives in `docker/postgres/dev/` and is only mounted in development. Never write it to `docker-entrypoint-initdb.d/`, which goes into the published image.
 
 </details>
 

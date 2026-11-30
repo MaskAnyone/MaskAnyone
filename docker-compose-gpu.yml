@@ -28,8 +28,11 @@ services:
               capabilities: [gpu, video]
 
   sam2:
+    # Same Dockerfile as the published image. For development, the live code is
+    # mounted over the copied code and the server runs with --reload.
     build:
-      context: ./docker/sam2
+      context: .
+      dockerfile: docker/sam2/Dockerfile
     command: "uvicorn main:app --reload --proxy-headers --host 0.0.0.0 --root-path /api/"
     env_file:
       - ./app.env
@@ -46,7 +49,8 @@ services:
 
   openpose:
     build:
-      context: ./docker/openpose
+      context: .
+      dockerfile: docker/openpose/Dockerfile
     command: "uvicorn main:app --reload --proxy-headers --host 0.0.0.0 --root-path /api/"
     env_file:
       - ./app.env
