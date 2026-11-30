@@ -80,6 +80,18 @@ bash setup.sh --skip-build
 
 MaskAnyone uses one GPU, by default the first one (index `0`). List your GPUs with `nvidia-smi -L`, set `MASK_ANYONE_GPU_ID` in `.env` to the index of the one you want (e.g. `MASK_ANYONE_GPU_ID=1`), then run `docker compose up -d` to recreate the containers. `docker compose exec sam2 nvidia-smi -L` shows which GPU a container sees.
 
+### 11. Production install: "Not Found" errors or the app stops loading data after a container was restarted
+
+*Production setup (MaskAnyoneProdInfrastructure) only.* The proxy looks up the addresses of the other containers once, when it starts. If the backend (or Keycloak, or the frontend) is recreated later, for example after a crash, an update of a single service or `docker compose up -d backend`, it can get a new address while the proxy keeps sending requests to the old one. Requests to `https://localhost/api/...` then fail with `{"detail":"Not Found"}` or the page shows no data, although `docker compose ps` lists every container as running.
+
+Restart the proxy so it looks up the addresses again:
+
+```bash
+docker compose restart proxy
+```
+
+Restarting everything with `docker compose down` and `docker compose up -d` (or `bash setup.sh stop` and `bash setup.sh start`) also works. The development setup is not affected: its proxy looks up the addresses on every request.
+
 ## Requirements
 
 - **Docker Desktop** running (Windows, macOS) or the Docker service running (Linux)
