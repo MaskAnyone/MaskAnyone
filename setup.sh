@@ -378,9 +378,20 @@ else
     check_fail "Docker not found — install from https://docs.docker.com/get-docker/"
 fi
 
-# Docker daemon running
-if docker info &>/dev/null 2>&1; then
+# Inside WSL (Windows Subsystem for Linux) some checks need different advice.
+IS_WSL=false
+grep -qi microsoft /proc/version 2>/dev/null && IS_WSL=true
+
+# Docker daemon reachable. `docker info` fails for several reasons; tell them apart
+# so the message says what to do.
+DOCKER_OK=false
+if DOCKER_ERR=$(docker info 2>&1 >/dev/null); then
     check_ok "Docker daemon running"
+    DOCKER_OK=true
+elif echo "$DOCKER_ERR" | grep -qi "permission denied"; then
+    check_fail "Docker is running, but your user may not use it (permission denied)"
+elif [[ "$IS_WSL" == "true" ]]; then
+    check_fail "Docker not reachable from WSL —  run setup.sh in Git Bash instead. If Docker is installed inside WSL itself: 'sudo service docker start'"
 else
     check_fail "Docker daemon not running — start Docker Desktop or 'sudo systemctl start docker'"
 fi
@@ -409,11 +420,16 @@ else
     check_warn "No NVIDIA GPU detected — running in CPU mode: Basic masking (MediaPipe) only, Advanced masking (SAM2) needs an NVIDIA GPU"
 fi
 
-# NVIDIA Container Toolkit
-if docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi &>/dev/null 2>&1; then
-    check_ok "NVIDIA Container Toolkit working"
-else
-    if command -v nvidia-smi &>/dev/null; then
+# GPU inside containers (NVIDIA Container Toolkit). Starts a test container, so it
+# only makes sense when Docker is reachable; otherwise it would add a misleading warning.
+if [[ "$HAS_GPU" == "true" && "$DOCKER_OK" != "true" ]]; then
+    info "Skipping the GPU-in-containers check until Docker is reachable"
+elif docker run --rm --gpus all nvidia/cuda:12.0.0-base-ubuntu22.04 nvidia-smi &>/dev/null 2>&1; then
+    check_ok "GPU available inside containers"
+elif command -v nvidia-smi &>/dev/null; then
+    if [[ "$IS_WSL" == "true" ]]; then
+        check_warn "GPU not available inside containers — with Docker Desktop, update the NVIDIA driver on Windows and Docker Desktop; with Docker installed inside WSL, install the NVIDIA Container Toolkit: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html"
+    else
         check_warn "NVIDIA Container Toolkit not configured — GPU won't be available inside containers. See: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/install-guide.html"
     fi
 fi
@@ -436,17 +452,26 @@ if [[ -f /proc/meminfo ]]; then
 elif command -v sysctl &>/dev/null; then
     RAM_GB=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 / 1024 / 1024 ))
 fi
+# In WSL, /proc/meminfo shows the memory WSL may use, not the PC's total.
+RAM_NOTE=""
+[[ "$IS_WSL" == "true" ]] && RAM_NOTE=" available to WSL; raise it with 'memory=' in %UserProfile%\\.wslconfig"
 if [[ "$RAM_GB" -ge 16 ]]; then
-    check_ok "RAM: ${RAM_GB} GB"
+    check_ok "RAM: ${RAM_GB} GB$([[ "$IS_WSL" == "true" ]] && echo " (available to WSL)")"
 elif [[ "$RAM_GB" -ge 8 ]]; then
-    check_warn "RAM: ${RAM_GB} GB (16 GB recommended for chunked processing)"
+    check_warn "RAM: ${RAM_GB} GB${RAM_NOTE} (16 GB recommended for chunked processing)"
 else
-    check_warn "RAM: ${RAM_GB} GB (low — use small chunk sizes)"
+    check_warn "RAM: ${RAM_GB} GB${RAM_NOTE} (low — use small chunk sizes)"
 fi
 
 # Docker Desktop memory allocation
-DOCKER_MEM_GB=$(docker info --format '{{.MemTotal}}' 2>/dev/null \
-    | "$PY" -c "import sys; v=sys.stdin.read().strip(); print(int(v)//1073741824 if v.isdigit() else 0)" 2>/dev/null || echo "0")
+# Kept to a single command and a regex check: a pipeline with `|| echo 0` printed "0"
+# twice under `set -o pipefail` when docker info failed, which broke the comparison below.
+DOCKER_MEM_BYTES=$(docker info --format '{{.MemTotal}}' 2>/dev/null || true)
+if [[ "$DOCKER_MEM_BYTES" =~ ^[0-9]+$ ]]; then
+    DOCKER_MEM_GB=$((DOCKER_MEM_BYTES / 1073741824))
+else
+    DOCKER_MEM_GB=0   # unknown: skip the warning
+fi
 if [[ "$DOCKER_MEM_GB" -gt 0 && "$DOCKER_MEM_GB" -lt 6 ]]; then
     check_warn "Docker has only ${DOCKER_MEM_GB} GB memory allocated — builds may OOM. Go to Docker Desktop → Settings → Resources and set Memory to 8+ GB."
 fi
@@ -680,7 +705,6 @@ for SERVICE in $GPU_SVCS; do
         check_ok "$SERVICE: Online"
     else
         check_warn "$SERVICE: Offline"
-        WARNINGS=$((WARNINGS+1))
     fi
 done
 

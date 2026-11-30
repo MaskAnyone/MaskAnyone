@@ -1,9 +1,13 @@
 
 # Base setup: runs on any machine, no GPU needed (Basic masking with MediaPipe).
-# On a machine with an NVIDIA GPU, add docker-compose-gpu.yml on top:
-#   docker compose -f docker-compose.yml -f docker-compose-gpu.yml ...
-# That adds the GPU requests and the SAM2 and OpenPose services (Advanced masking).
-# setup.sh picks the right files automatically.
+# On a machine with an NVIDIA GPU, docker-compose-gpu.yml is added on top; it adds the
+# GPU requests and the SAM2 and OpenPose services (Advanced masking).
+# Which files are used is set by COMPOSE_FILE in .env (setup.sh fills it in, see .env.dist).
+
+# Fixed project name, so container and image names (maskanyone-<service>) don't depend
+# on the folder the repository was cloned into; setup.sh relies on these names.
+name: maskanyone
+
 services:
   nginx:
     # Same image as the published proxy, with the development routing config mounted over it.
