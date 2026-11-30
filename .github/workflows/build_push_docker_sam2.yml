@@ -31,6 +31,9 @@ jobs:
       - name: "Check disk space"
         run: df . -h
 
+      - name: "Create .env"
+        run: cp .env.dist .env
+
       - name: "Update tag"
         run: export TAG=`echo ${GITHUB_REF##*/} | sed -e 's/v//'` && sed -i "s/=latest/=${TAG}/g" .env
 

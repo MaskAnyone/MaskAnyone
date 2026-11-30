@@ -1,4 +1,13 @@
+# OpenPose image, used for both development and the published release image.
+# Build context: the repository root. The image runs on its own (code copied in, gunicorn);
+# development mounts ./openpose over /app and runs uvicorn --reload instead.
+#
 # Use NVIDIA's CUDA base image
+# NOTE: Pinned to CUDA 11.7 because OpenPose's bundled Caffe fork hardcodes
+# `compute_35` (Kepler) in its known-arch list and will not compile on CUDA 12+.
+# Fixing this requires patching Caffe's ExternalProject PATCH_COMMAND to strip
+# obsolete arches — see TROUBLESHOOTING.md. Users on Blackwell GPUs (sm_120)
+# should pick MediaPipe or RTMPose as the pose strategy instead.
 FROM nvidia/cuda:11.7.1-cudnn8-devel-ubuntu20.04
 
 # Set the working directory
@@ -69,6 +78,9 @@ RUN cd /workspace/openpose && \
 ENV PYTHONPATH /workspace/openpose/build/python:$PYTHONPATH
 ENV PATH /workspace/openpose/build/examples/openpose:$PATH
 
-RUN pip install fastapi uvicorn[standard] python-multipart
-
 WORKDIR /app
+
+# Last, so code changes only rebuild this layer. Hidden by the ./openpose volume in development.
+COPY ./openpose /app
+
+CMD ["gunicorn", "-k", "uvicorn_prod_worker.UvicornProdWorker", "main:app", "--bind=0.0.0.0:8000", "--timeout", "3600"]

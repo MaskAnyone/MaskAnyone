@@ -1,3 +1,13 @@
+# Worker image, used for both development and the published release images.
+# Build context: the repository root.
+#
+# Targets:
+#   worker  the masking worker (published as "worker")        - MediaPipe, ffmpeg
+#   cli     bulk processing from the command line ("cli")      - adds PyTorch (CPU) + YOLO
+#   api     bulk processing over HTTP ("api")                  - adds PyTorch (CPU) + YOLO
+# Each target copies the code in last and runs on its own. Development mounts ./worker
+# over /app (see docker-compose.yml and docker-compose-cli.yml).
+
 FROM python:3.10-slim AS base
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -7,7 +17,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgl1 libpq-dev ffmpeg wget mesa-common-dev libegl1-mesa-dev libgles2-mesa-dev mesa-utils \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir mediapipe==0.10.14 requests opencv-python-headless
+# scipy is used by the voice anonymizer; listed explicitly instead of relying on
+# it arriving as a dependency of mediapipe.
+RUN pip install --no-cache-dir mediapipe==0.10.14 requests opencv-python-headless scipy
 
 RUN mkdir /worker_models \
     && wget https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/latest/pose_landmarker_heavy.task \
@@ -17,13 +29,31 @@ RUN mkdir /worker_models \
     && wget https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task \
         -O /worker_models/hand_landmarker.task
 
-####################
-# Uncomment this section if you want to install the additional CLI tools or models
-# When installing it with deps, it will also install all CUDA deps even if there is not GPU
+
+# === Worker ===
+FROM base AS worker
+COPY ./worker /app
+CMD ["python3", "/app/worker.py"]
+
+
+# === Shared by cli and api: PyTorch (CPU) and YOLO ===
+# ultralytics without deps, otherwise it installs all CUDA packages even without a GPU.
+FROM base AS video-masker-core
 RUN pip install --no-cache-dir ultralytics==8.3.78 --no-deps
 RUN pip install --no-cache-dir psutil matplotlib pandas tqdm pyyaml
+RUN pip install --no-cache-dir --upgrade pip
 RUN pip install --no-cache-dir torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
 RUN wget https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11x-pose.pt -O /worker_models/yolo11x-pose.pt
-####################
 
-WORKDIR /app
+
+# === API ===
+FROM video-masker-core AS api
+RUN pip install --no-cache-dir fastapi uvicorn[standard] python-multipart
+COPY ./worker /app
+CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000"]
+
+
+# === CLI ===
+FROM video-masker-core AS cli
+COPY ./worker /app
+ENTRYPOINT ["python3", "/app/cli.py"]

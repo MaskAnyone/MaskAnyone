@@ -3,62 +3,67 @@ services:
   proxy:
     image: ${DOCKER_REGISTRY}proxy:${DOCKER_TAG}
     build:
-      context: ./docker_build/proxy
+      context: ./docker/proxy
       dockerfile: Dockerfile
 
   frontend:
     image: ${DOCKER_REGISTRY}frontend:${DOCKER_TAG}
     build:
       context: .
-      dockerfile: docker_build/frontend/Dockerfile
+      dockerfile: docker/frontend/Dockerfile
 
   postgres:
     image: ${DOCKER_REGISTRY}postgres:${DOCKER_TAG}
     build:
-      context: ./docker_build/postgres
+      context: ./docker/postgres
       dockerfile: Dockerfile
 
   keycloak:
     image: ${DOCKER_REGISTRY}keycloak:${DOCKER_TAG}
     build:
-      context: ./docker_build/keycloak
+      context: ./docker/keycloak
       dockerfile: Dockerfile
 
   backend:
     image: ${DOCKER_REGISTRY}backend:${DOCKER_TAG}
     build:
       context: .
-      dockerfile: docker_build/backend/Dockerfile
+      dockerfile: docker/backend/Dockerfile
 
   worker:
     image: ${DOCKER_REGISTRY}worker:${DOCKER_TAG}
     build:
       context: .
-      dockerfile: docker_build/worker/Dockerfile
+      dockerfile: docker/worker/Dockerfile
       target: worker
 
   sam2:
     image: ${DOCKER_REGISTRY}sam2:${DOCKER_TAG}
     build:
       context: .
-      dockerfile: docker_build/sam2/Dockerfile
+      dockerfile: docker/sam2/Dockerfile
+      args:
+        # The published image includes every model size; users pick one in the app.
+        SAM2_MODELS: tiny,small,base_plus,large
+        # Default of the Dockerfile, repeated here so the release build is explicit.
+        TORCH_CUDA_ARCH_LIST: "7.0;7.5;8.0;8.6;8.9;9.0;12.0+PTX"
 
   openpose:
     image: ${DOCKER_REGISTRY}openpose:${DOCKER_TAG}
     build:
       context: .
-      dockerfile: docker_build/openpose/Dockerfile
+      dockerfile: docker/openpose/Dockerfile
 
   cli:
     image: ${DOCKER_REGISTRY}cli:${DOCKER_TAG}
     build:
       context: .
-      dockerfile: docker_build/worker/Dockerfile
+      dockerfile: docker/worker/Dockerfile
       target: cli
 
   api:
     image: ${DOCKER_REGISTRY}api:${DOCKER_TAG}
     build:
       context: .
-      dockerfile: docker_build/worker/Dockerfile
+      dockerfile: docker/worker/Dockerfile
       target: api
