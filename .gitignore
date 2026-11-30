@@ -122,7 +122,8 @@ celerybeat.pid
 *.sage.py
 
 # Environments
-#.env
+# Machine-specific compose settings, created by setup.sh from .env.dist
+.env
 .venv
 env/
 venv/

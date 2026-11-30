@@ -71,7 +71,7 @@ MaskAnyone runs in one of two modes:
 Both install options below cover both modes.
 
 <details>
-<summary><b>Docker Compose files and base commands</b></summary>
+<summary><b>Docker Compose files and .env</b></summary>
 
 The repository has four Docker Compose files:
 
@@ -84,18 +84,16 @@ The repository has four Docker Compose files:
 
 Without a GPU, SAM2 and OpenPose are not built or started at all, which saves a long build and several GB of disk space.
 
-**Base command.** The `docker compose …` commands in this README are written for the simplest setup. Replace `docker compose` with the base command for your setup:
+**Your setup is stored in `.env`.** Docker Compose reads the file `.env` automatically. Its `COMPOSE_FILE` and `COMPOSE_PROFILES` settings say which files and services make up your setup, and `MASK_ANYONE_PLATFORM_MODE` whether a login is required, so every `docker compose …` command in this README works as written, without `-f` or `--profile` options:
 
-| Your setup | Base command |
-|---|---|
-| NVIDIA GPU, local mode | `docker compose -f docker-compose.yml -f docker-compose-gpu.yml` |
-| NVIDIA GPU, server mode | `docker compose -f docker-compose.yml -f docker-compose-gpu.yml --profile auth` |
-| No NVIDIA GPU, local mode | `docker compose` |
-| No NVIDIA GPU, server mode | `docker compose --profile auth` |
+| Your setup | `COMPOSE_FILE` | `COMPOSE_PROFILES` | `MASK_ANYONE_PLATFORM_MODE` |
+|---|---|---|---|
+| NVIDIA GPU, local mode | `docker-compose.yml:docker-compose-gpu.yml` | `no_auth` | `local` |
+| NVIDIA GPU, server mode | `docker-compose.yml:docker-compose-gpu.yml` | `auth` | `server` |
+| No NVIDIA GPU, local mode | `docker-compose.yml` | `no_auth` | `local` |
+| No NVIDIA GPU, server mode | `docker-compose.yml` | `auth` | `server` |
 
-For example, with a GPU in local mode, `docker compose up -d` becomes `docker compose -f docker-compose.yml -f docker-compose-gpu.yml up -d`.
-
-With the automated install you do not need these: `setup.sh` picks the right files by itself, also for starting (`bash setup.sh --skip-build`) and stopping (`bash setup.sh stop`).
+`setup.sh` creates `.env` from the template `.env.dist` and fills in these values for your machine. For a manual install you copy and edit it yourself (see below). `.env` is not tracked in git, so your settings never show up as changes.
 
 </details>
 
@@ -138,13 +136,17 @@ In server mode, add `--with-auth` to the start command, otherwise it switches ba
 <details>
 <summary><b>Manual install (without setup.sh)</b></summary>
 
-For users who want to run the steps themselves. In every command below, replace `docker compose` with the base command for your setup (see [Docker Compose files and base commands](#install) above).
-
-> **Server mode:** before building, also set `MASK_ANYONE_PLATFORM_MODE=server` in `app.env` (the default is `local`).
+For users who want to run the steps themselves.
 
 ```bash
 git clone -b samhack https://github.com/MaskAnyone/MaskAnyone.git
 cd MaskAnyone
+cp .env.dist .env
+```
+
+Open `.env` and set `COMPOSE_FILE` for your setup, and for server mode also `COMPOSE_PROFILES=auth` and `MASK_ANYONE_PLATFORM_MODE=server` (see [Docker Compose files and .env](#install) above).
+
+```bash
 docker compose build
 docker compose run --rm yarn yarn install
 docker compose up -d postgres
@@ -165,8 +167,8 @@ If a build times out because of your connection, run the command again; finished
 **Starting and stopping later:**
 
 ```bash
-docker compose up -d   # start (with your base command)
-docker compose down    # stop (with your base command, so server mode includes --profile auth)
+docker compose up -d   # start
+docker compose down    # stop
 ```
 
 </details>
@@ -176,7 +178,7 @@ docker compose down    # stop (with your base command, so server mode includes -
 
 Your videos, results and database live in `./data` and are kept. Docker rebuilds only what changed.
 
-> **Note for GPU installs:** the Docker Compose files were reorganised. `docker-compose.yml` now runs without a GPU, and the GPU setup needs `-f docker-compose.yml -f docker-compose-gpu.yml` (see [Docker Compose files and base commands](#install)). A plain `docker compose up -d` now starts MaskAnyone without SAM2 and OpenPose. `setup.sh` handles this by itself.
+> **Note:** `.env` is no longer part of the repository; the template is now `.env.dist`. After `git pull`, your old `.env` is removed (or, if you had changed it, git reports a conflict: move your `.env` aside, pull, then copy your values into the new one). `bash setup.sh` creates the new `.env` for your machine; for a manual install run `cp .env.dist .env` and set `COMPOSE_FILE` and `COMPOSE_PROFILES` (see [Docker Compose files and .env](#install)). Without it, a plain `docker compose up -d` starts MaskAnyone without SAM2, OpenPose and Keycloak.
 
 Automated install:
 
@@ -186,7 +188,7 @@ bash setup.sh
 docker compose exec postgres psql -U dev -d prototype -c "ALTER TABLE jobs ADD COLUMN IF NOT EXISTS phase varchar;"
 ```
 
-Manual install (use your base command from the manual install section in place of `docker compose`):
+Manual install:
 
 ```bash
 git pull
@@ -289,7 +291,7 @@ A result you renamed in the app keeps your name, e.g. `interview01_my-final-vers
 
 ## For developers
 
-In this section we have collected some further information for developers. As in the install steps, replace `docker compose` with the base command for your setup (see [Docker Compose files and base commands](#install)), except for the CLI, which uses its own file.
+In this section we have collected some further information for developers. The `docker compose` commands use the setup stored in your `.env` (see [Docker Compose files and .env](#install)), except for the CLI, which uses its own file (`-f docker-compose-cli.yml`).
 
 <details>
 <summary><b>Architecture</b></summary>

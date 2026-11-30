@@ -27,6 +27,8 @@ services:
     command: "uvicorn main:app --reload --proxy-headers --host 0.0.0.0 --root-path /api/"
     environment:
       - TIMEOUT=600
+      # local (no login) or server (Keycloak login); set in .env, see .env.dist
+      - MASK_ANYONE_PLATFORM_MODE=${MASK_ANYONE_PLATFORM_MODE:-local}
     env_file:
       - ./app.env
     volumes:

@@ -77,6 +77,25 @@ else
     GPU_SVCS=""
 fi
 
+# Write the same choice into .env, so plain `docker compose ...` commands outside this
+# script use the right files too. .env is machine-specific and not tracked in git.
+# Set KEY=VALUE in .env (replace the line or append it).
+env_set() {
+    if grep -qE "^$1=" .env; then
+        sedi "s|^$1=.*|$1=$2|" .env
+    else
+        [[ -s .env && -n "$(tail -c1 .env)" ]] && echo >> .env
+        printf '%s=%s\n' "$1" "$2" >> .env
+    fi
+}
+[[ -f .env ]] || cp .env.dist .env
+env_set COMPOSE_PATH_SEPARATOR ":"
+if [[ "$HAS_GPU" == "true" ]]; then
+    env_set COMPOSE_FILE "docker-compose.yml:docker-compose-gpu.yml"
+else
+    env_set COMPOSE_FILE "docker-compose.yml"
+fi
+
 # Detect the GPU's compute capability and inject into the build.
 # Without this, a Dockerfile compiled for sm_86 will fail at runtime on sm_120
 # with "no kernel image is available for execution on the device".
@@ -443,14 +462,19 @@ section "2 / 4  Build images"
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── auth mode ──────────────────────────────────────────────────────────────────
-COMPOSE_PROFILES=""
+# PROFILE_ARGS is for this script's own compose calls; COMPOSE_PROFILES in .env makes
+# plain `docker compose ...` commands include Keycloak in server mode as well.
+# MASK_ANYONE_PLATFORM_MODE in .env tells the backend whether to require a login.
+PROFILE_ARGS=""
 if [[ "$WITH_AUTH" == "true" ]]; then
     info "Auth mode: Keycloak enabled (--with-auth)"
-    sedi 's/^MASK_ANYONE_PLATFORM_MODE=.*/MASK_ANYONE_PLATFORM_MODE=server/' app.env
-    COMPOSE_PROFILES="--profile auth"
+    env_set MASK_ANYONE_PLATFORM_MODE "server"
+    PROFILE_ARGS="--profile auth"
+    env_set COMPOSE_PROFILES "auth"
 else
     info "Auth mode: local (no login required) — pass --with-auth to enable Keycloak"
-    sedi 's/^MASK_ANYONE_PLATFORM_MODE=.*/MASK_ANYONE_PLATFORM_MODE=local/' app.env
+    env_set MASK_ANYONE_PLATFORM_MODE "local"
+    env_set COMPOSE_PROFILES "no_auth"   # no service uses it: same as empty, but clearer
 fi
 
 # ── SAM2 checkpoint selection (GPU mode only; CPU mode does not build SAM2) ────────
@@ -554,7 +578,7 @@ for i in $(seq 1 30); do
 done
 
 info "Starting all services..."
-UP_OUT=$(docker compose $COMPOSE_BASE $COMPOSE_PROFILES up -d --no-build 2>&1) || true
+UP_OUT=$(docker compose $COMPOSE_BASE $PROFILE_ARGS up -d --no-build 2>&1) || true
 if echo "$UP_OUT" | grep -qi "error\|failed"; then
     warn "Some services had issues starting:"
     echo "$UP_OUT" | grep -i "error\|failed" | while read -r line; do warn "  $line"; done

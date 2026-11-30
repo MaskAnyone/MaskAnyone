@@ -17,6 +17,9 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@master
 
+      - name: "Create .env"
+        run: cp .env.dist .env
+
       - name: "Update tag"
         run: export TAG=`echo ${GITHUB_REF##*/} | sed -e 's/v//'` && sed -i "s/=latest/=${TAG}/g" .env
 
