@@ -10,7 +10,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              device_ids: ["${MASKANYONE_GPU_ID:-0}"]
+              device_ids: ["${MASK_ANYONE_GPU_ID:-0}"]
               capabilities: [ gpu ]
 
   worker:
@@ -24,7 +24,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              device_ids: ["${MASKANYONE_GPU_ID:-0}"]
+              device_ids: ["${MASK_ANYONE_GPU_ID:-0}"]
               capabilities: [gpu, video]
 
   sam2:
@@ -44,7 +44,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              device_ids: ["${MASKANYONE_GPU_ID:-0}"]
+              device_ids: ["${MASK_ANYONE_GPU_ID:-0}"]
               capabilities: [ gpu ]
 
   openpose:
@@ -63,7 +63,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              device_ids: ["${MASKANYONE_GPU_ID:-0}"]
+              device_ids: ["${MASK_ANYONE_GPU_ID:-0}"]
               capabilities: [ gpu ]
 
   # RTMPose is disabled while in development (also hidden in the frontend model picker).

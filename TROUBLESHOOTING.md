@@ -76,6 +76,10 @@ bash setup.sh --skip-build
 
 ---
 
+### 10. MaskAnyone uses the wrong GPU (machines with several GPUs)
+
+MaskAnyone uses one GPU, by default the first one (index `0`). List your GPUs with `nvidia-smi -L`, set `MASK_ANYONE_GPU_ID` in `.env` to the index of the one you want (e.g. `MASK_ANYONE_GPU_ID=1`), then run `docker compose up -d` to recreate the containers. `docker compose exec sam2 nvidia-smi -L` shows which GPU a container sees.
+
 ## Requirements
 
 - **Docker Desktop** running (Windows, macOS) or the Docker service running (Linux)

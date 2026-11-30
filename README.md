@@ -95,6 +95,8 @@ Without a GPU, SAM2 and OpenPose are not built or started at all, which saves a 
 
 `setup.sh` creates `.env` from the template `.env.dist` and fills in these values for your machine. For a manual install you copy and edit it yourself (see below). `.env` is not tracked in git, so your settings never show up as changes.
 
+**Machines with several NVIDIA GPUs:** MaskAnyone uses one GPU, by default the first one. To choose another, set `MASK_ANYONE_GPU_ID` in `.env` to its index as listed by `nvidia-smi -L` (e.g. `MASK_ANYONE_GPU_ID=1`), then run `docker compose up -d`. The backend, the worker, SAM2 and OpenPose all use that GPU.
+
 </details>
 
 <details>
@@ -144,7 +146,7 @@ cd MaskAnyone
 cp .env.dist .env
 ```
 
-Open `.env` and set `COMPOSE_FILE` for your setup, and for server mode also `COMPOSE_PROFILES=auth` and `MASK_ANYONE_PLATFORM_MODE=server` (see [Docker Compose files and .env](#install) above).
+Open `.env` and set `COMPOSE_FILE` for your setup, and for server mode also `COMPOSE_PROFILES=auth` and `MASK_ANYONE_PLATFORM_MODE=server` (see [Docker Compose files and .env](#install) above). On a machine with several NVIDIA GPUs, also set `MASK_ANYONE_GPU_ID`.
 
 ```bash
 docker compose build
