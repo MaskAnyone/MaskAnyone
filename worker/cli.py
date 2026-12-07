@@ -118,13 +118,17 @@ def process_video(input_file, output_file, sam2_client, openpose_client, hiding_
     masks_output_path = output_file.replace('.mp4', '.masks.npz')
 
     sam2_pose_masker = Sam2PoseMasker(
-        sam2_client,
-        openpose_client,
-        input_file,
-        video_output_path,
-        masks_output_path,
-        pose_output_path,
-        lambda _: _
+        sam2_client=sam2_client,
+        openpose_client=openpose_client,
+        # Never used: the masker only calls RTMPose for rtmpose_* overlay strategies, which
+        # the CLI does not offer (see --overlay-strategy). Needs a real RtmposeClient (and an
+        # rtmpose service in docker-compose-cli.yml) if those overlays are ever added here.
+        rtmpose_client=None,
+        input_path=input_file,
+        output_path=video_output_path,
+        sam2_masks_path=masks_output_path,
+        poses_path=pose_output_path,
+        progress_callback=lambda *args, **kwargs: None,
     )
     poses, confs, frame_number = get_first_frame_pose_prompts(input_file)
 
