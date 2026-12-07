@@ -19,7 +19,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # scipy is used by the voice anonymizer; listed explicitly instead of relying on
 # it arriving as a dependency of mediapipe.
-RUN pip install --no-cache-dir mediapipe==0.10.14 requests opencv-python-headless scipy
+# mediapipe: a range, not an exact pin, so one removed version cannot break the build again.
+# - >=0.10.15: PyPI removed 0.10.14 and all older releases (early Dec 2026); 0.10.15 is the
+#   oldest still available.
+# - <0.10.30: 0.10.32 removed the protobuf parts (mediapipe.framework.formats.landmark_pb2) per
+#   its release notes; 0.10.30/0.10.31 have no notes but users report mediapipe.solutions gone
+#   from 0.10.30. pose_renderer.py and media_pipe_pose_masker.py use both, so exclude 0.10.30+.
+# pip picks the newest in range (0.10.21 as of Dec 2026). Quoted so "<" is not a redirect.
+RUN pip install --no-cache-dir "mediapipe>=0.10.15,<0.10.30" requests opencv-python-headless scipy
 
 RUN mkdir /worker_models \
     && wget https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/latest/pose_landmarker_heavy.task \
