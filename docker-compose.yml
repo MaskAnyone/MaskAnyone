@@ -1,24 +1,52 @@
 
+# Base setup: runs on any machine, no GPU needed (Basic masking with MediaPipe).
+# On a machine with an NVIDIA GPU, docker-compose-gpu.yml is added on top; it adds the
+# GPU requests and the SAM2 and OpenPose services (Advanced masking).
+# Which files are used is set by COMPOSE_FILE in .env (setup.sh fills it in, see .env.dist).
+
+# Fixed project name, so container and image names (maskanyone-<service>) don't depend
+# on the folder the repository was cloned into; setup.sh relies on these names.
+name: maskanyone
+
 services:
   nginx:
-    build: ./docker/nginx
+    # Same image as the published proxy, with the development routing config mounted over it.
+    build: ./docker/proxy
+    volumes:
+      - ./docker/proxy/dev/www.conf:/etc/nginx/conf.d/www.conf:ro
     ports:
       - "443:443"
     restart: "on-failure"
+    depends_on:
+      python:
+        condition: service_healthy
+      yarn:
+        condition: service_started
 
   python:
+    # Same Dockerfile as the published image; the live code is mounted over the copied code.
     build:
-      context: ./docker/backend
+      context: .
+      dockerfile: docker/backend/Dockerfile
     command: "uvicorn main:app --reload --proxy-headers --host 0.0.0.0 --root-path /api/"
     environment:
       - TIMEOUT=600
+      # local (no login) or server (Keycloak login); set in .env, see .env.dist
+      - MASK_ANYONE_PLATFORM_MODE=${MASK_ANYONE_PLATFORM_MODE:-local}
     env_file:
       - ./app.env
     volumes:
       - ./backend:/app
       - ./data/backend:/var/lib/maskanyone/data
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "--tries=1", "--timeout=2", "http://localhost:8000/platform/mode"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
 
   postgres:
     build:
@@ -26,8 +54,16 @@ services:
     env_file:
       - ./app.env
     volumes:
-      - ./docker/postgres/docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d:ro
+      # The schema comes from the image. For development, replace the empty Keycloak
+      # database with the dump that has a preconfigured realm and test users.
+      - ./docker/postgres/dev/keycloak.sql:/docker-entrypoint-initdb.d/keycloak.sql:ro
       - ./data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dev -d prototype"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
 
   pgadmin:
     build:
@@ -41,80 +77,64 @@ services:
       PGADMIN_CONFIG_SERVER_MODE: "False"
       PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
 
   yarn:
     build:
       context: ./docker/yarn
     command: "yarn start"
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
     volumes:
       - ./frontend:/app
+      # node_modules on Docker's own disk instead of the mounted folder: on Windows and
+      # macOS, reading it through the folder mount made every recompile take minutes.
+      # Filled by `docker compose run --rm yarn yarn install` (setup.sh does this).
+      - frontend_node_modules:/app/node_modules
 
   keycloak:
+    # Same Dockerfile as the published image, run in development mode.
     build:
       context: ./docker/keycloak
+    profiles: [auth]
     environment:
       KEYCLOAK_ADMIN: dev
       KEYCLOAK_ADMIN_PASSWORD: dev
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: dev
+      KC_DB_PASSWORD: dev
+      # Empty = not set: accept requests on any host/port (https://localhost/auth/ and :8080).
+      KC_HOSTNAME: ""
     command: "start-dev"
     ports:
       - "8080:8080"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
 
   worker:
+    # Same Dockerfile and target as the published image; the live code is mounted over it.
     build:
-      context: ./docker/worker
+      context: .
+      dockerfile: docker/worker/Dockerfile
+      target: worker
     command: "python worker.py"
     env_file:
       - ./app.env
+    environment:
+      - MALLOC_ARENA_MAX=2
+      # CPU video encoder; docker-compose-gpu.yml switches to h264_nvenc (GPU encoder).
+      - WORKER_VIDEO_ENCODER=libx264
     volumes:
       - ./worker:/app
     depends_on:
-      - python
+      python:
+        condition: service_healthy
     restart: on-failure
 
-  sam2:
-    build:
-      context: ./docker/sam2
-    command: "uvicorn main:app --reload --proxy-headers --host 0.0.0.0 --root-path /api/"
-    env_file:
-      - ./app.env
-    volumes:
-      - ./sam2:/app
-    restart: on-failure
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              device_ids: ["${MASKANYONE_GPU_ID:-0}"]
-              capabilities: [ gpu ]
-    # devices: # use in case the new resource reservation with GPU IDs is not working, uses GPU 0 by default
-    #   - /dev/nvidia0:/dev/nvidia0
-    #   - /dev/nvidiactl:/dev/nvidiactl
-    #   - /dev/nvidia-uvm:/dev/nvidia-uvm
-    #   - /dev/nvidia-uvm-tools:/dev/nvidia-uvm-tools
+  # sam2, openpose and rtmpose (currently disabled) are defined in docker-compose-gpu.yml.
 
-  openpose:
-    build:
-      context: ./docker/openpose
-    command: "uvicorn main:app --reload --proxy-headers --host 0.0.0.0 --root-path /api/"
-    env_file:
-      - ./app.env
-    volumes:
-      - ./openpose:/app
-      - ./docker/openpose/models:/models
-    restart: on-failure
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              device_ids: ["${MASKANYONE_GPU_ID:-0}"]
-              capabilities: [ gpu ]
-    # devices: # use in case the new resource reservation with GPU IDs is not working, uses GPU 0 by default
-    #   - /dev/nvidia0:/dev/nvidia0
-    #   - /dev/nvidiactl:/dev/nvidiactl
-    #   - /dev/nvidia-uvm:/dev/nvidia-uvm
-    #   - /dev/nvidia-uvm-tools:/dev/nvidia-uvm-tools
+volumes:
+  frontend_node_modules:

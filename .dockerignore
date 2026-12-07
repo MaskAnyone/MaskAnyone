@@ -1,0 +1,29 @@
+# Files Docker must not send to image builds that use the repo root as build context
+# (docker-compose-build.yml, and dev services that share a Dockerfile with the release).
+# Keeps builds fast and keeps user data and secrets out of published images.
+
+# User data, logs and secrets
+data/
+logs/
+.env
+app.env
+
+# Git and editor files
+.git/
+.github/
+.vscode/
+.idea/
+
+# Python caches and test artefacts
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+worker/subvideos/
+benchmark/
+benchmark_results.txt
+
+# Model files mounted in development (the images download their own)
+docker/openpose/models/
+
+# Frontend dependencies (frontend/build is needed by the frontend image, keep it)
+**/node_modules/
